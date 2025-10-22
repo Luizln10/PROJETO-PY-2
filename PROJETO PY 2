@@ -1,0 +1,229 @@
+import sqlite3
+from datetime import datetime
+
+# =============================================
+# BANCO DE DADOS
+# =============================================
+
+def criar_banco_dados():
+    conn = sqlite3.connect('estoque.db')
+    cursor = conn.cursor()
+    
+    # Tabela de Produtos
+    cursor.execute('''
+        CREATE TABLE IF NOT EXISTS produtos (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            nome TEXT NOT NULL,
+            descricao TEXT,
+            quantidade INTEGER NOT NULL,
+            preco REAL NOT NULL
+        )
+    ''')
+    
+    # Tabela de Vendas
+    cursor.execute('''
+        CREATE TABLE IF NOT EXISTS vendas (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            produto_id INTEGER NOT NULL,
+            quantidade_vendida INTEGER NOT NULL,
+            data_venda TEXT NOT NULL,
+            FOREIGN KEY (produto_id) REFERENCES produtos (id)
+        )
+    ''')
+    
+    conn.commit()
+    conn.close()
+    print("Banco de dados criado com sucesso!")
+
+# =============================================
+# CLASSES (PROGRAMAÇÃO ORIENTADA A OBJETOS)
+# =============================================
+
+class Produto:
+    def __init__(self, id, nome, descricao, quantidade, preco):
+        self.id = id
+        self.nome = nome
+        self.descricao = descricao
+        self.quantidade = quantidade
+        self.preco = preco
+    
+    def __str__(self):
+        return f"ID: {self.id} | {self.nome} | Estoque: {self.quantidade} | R$ {self.preco:.2f}"
+
+class Venda:
+    def __init__(self, id, produto_id, quantidade_vendida, data_venda):
+        self.id = id
+        self.produto_id = produto_id
+        self.quantidade_vendida = quantidade_vendida
+        self.data_venda = data_venda
+
+# =============================================
+# SISTEMA DE GERENCIAMENTO DE ESTOQUE
+# =============================================
+
+class SistemaEstoque:
+    def __init__(self):
+        criar_banco_dados()
+    
+    # CREATE - Cadastrar novo produto
+    def cadastrar_produto(self, nome, descricao, quantidade, preco):
+        conn = sqlite3.connect('estoque.db')
+        cursor = conn.cursor()
+        
+        cursor.execute('''
+            INSERT INTO produtos (nome, descricao, quantidade, preco)
+            VALUES (?, ?, ?, ?)
+        ''', (nome, descricao, quantidade, preco))
+        
+        conn.commit()
+        conn.close()
+        print(f"Produto '{nome}' cadastrado com sucesso!")
+    
+    # READ - Consultar produtos
+    def consultar_produtos(self):
+        conn = sqlite3.connect('estoque.db')
+        cursor = conn.cursor()
+        
+        cursor.execute('SELECT * FROM produtos')
+        produtos = cursor.fetchall()
+        
+        conn.close()
+        
+        if not produtos:
+            print("Nenhum produto cadastrado.")
+            return []
+        
+        print("\n--- PRODUTOS CADASTRADOS ---")
+        for produto in produtos:
+            prod = Produto(*produto)
+            print(prod)
+        
+        return produtos
+    
+    # UPDATE - Atualizar quantidade
+    def atualizar_quantidade(self, produto_id, nova_quantidade):
+        conn = sqlite3.connect('estoque.db')
+        cursor = conn.cursor()
+        
+        cursor.execute('''
+            UPDATE produtos 
+            SET quantidade = ? 
+            WHERE id = ?
+        ''', (nova_quantidade, produto_id))
+        
+        conn.commit()
+        conn.close()
+        print(f"Quantidade do produto ID {produto_id} atualizada para {nova_quantidade}")
+    
+    # DELETE - Remover produto
+    def remover_produto(self, produto_id):
+        conn = sqlite3.connect('estoque.db')
+        cursor = conn.cursor()
+        
+        cursor.execute('DELETE FROM produtos WHERE id = ?', (produto_id,))
+        
+        conn.commit()
+        conn.close()
+        print(f"Produto ID {produto_id} removido com sucesso!")
+    
+    # Registrar venda
+    def registrar_venda(self, produto_id, quantidade_vendida):
+        conn = sqlite3.connect('estoque.db')
+        cursor = conn.cursor()
+        
+        # Verifica se o produto existe e tem estoque suficiente
+        cursor.execute('SELECT quantidade FROM produtos WHERE id = ?', (produto_id,))
+        resultado = cursor.fetchone()
+        
+        if not resultado:
+            print("Produto não encontrado!")
+            return False
+        
+        estoque_atual = resultado[0]
+        
+        if estoque_atual < quantidade_vendida:
+            print("Estoque insuficiente!")
+            return False
+        
+        # Atualiza estoque
+        novo_estoque = estoque_atual - quantidade_vendida
+        cursor.execute('UPDATE produtos SET quantidade = ? WHERE id = ?', 
+                      (novo_estoque, produto_id))
+        
+        # Registra a venda
+        data_atual = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        cursor.execute('''
+            INSERT INTO vendas (produto_id, quantidade_vendida, data_venda)
+            VALUES (?, ?, ?)
+        ''', (produto_id, quantidade_vendida, data_atual))
+        
+        conn.commit()
+        conn.close()
+        print(f"Venda registrada! {quantidade_vendida} unidades vendidas do produto ID {produto_id}")
+        return True
+
+# =============================================
+# MENU PRINCIPAL
+# =============================================
+
+def menu_principal():
+    sistema = SistemaEstoque()
+    
+    while True:
+        print("\n" + "="*50)
+        print("SISTEMA DE GERENCIAMENTO DE ESTOQUE")
+        print("="*50)
+        print("1 - Cadastrar novo produto")
+        print("2 - Consultar produtos")
+        print("3 - Atualizar quantidade")
+        print("4 - Remover produto")
+        print("5 - Registrar venda")
+        print("0 - Sair")
+        print("="*50)
+        
+        opcao = input("Escolha uma opção: ")
+        
+        if opcao == "1":
+            print("\n--- CADASTRAR PRODUTO ---")
+            nome = input("Nome do produto: ")
+            descricao = input("Descrição: ")
+            quantidade = int(input("Quantidade inicial: "))
+            preco = float(input("Preço: R$ "))
+            sistema.cadastrar_produto(nome, descricao, quantidade, preco)
+        
+        elif opcao == "2":
+            sistema.consultar_produtos()
+        
+        elif opcao == "3":
+            print("\n--- ATUALIZAR QUANTIDADE ---")
+            sistema.consultar_produtos()
+            produto_id = int(input("ID do produto: "))
+            nova_quantidade = int(input("Nova quantidade: "))
+            sistema.atualizar_quantidade(produto_id, nova_quantidade)
+        
+        elif opcao == "4":
+            print("\n--- REMOVER PRODUTO ---")
+            sistema.consultar_produtos()
+            produto_id = int(input("ID do produto a ser removido: "))
+            sistema.remover_produto(produto_id)
+        
+        elif opcao == "5":
+            print("\n--- REGISTRAR VENDA ---")
+            sistema.consultar_produtos()
+            produto_id = int(input("ID do produto vendido: "))
+            quantidade = int(input("Quantidade vendida: "))
+            sistema.registrar_venda(produto_id, quantidade)
+        
+        elif opcao == "0":
+            print("Saindo do sistema...")
+            break
+        
+        else:
+            print("Opção inválida! Tente novamente.")
+
+# =============================================
+# EXECUTAR O SISTEMA
+# =============================================
+
+if __name__ == "__main__":
+    menu_principal()
